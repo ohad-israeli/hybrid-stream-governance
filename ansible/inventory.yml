@@ -1,0 +1,85 @@
+---
+# Single-node Confluent Platform (KRaft) + Schema Registry + Connect + USM Agent,
+# standing in for a self-managed/on-prem deployment. No SSL/RBAC - lab demo only,
+# never expose this configuration beyond a private network.
+#
+# Deploy: ansible-playbook -i inventory.yml confluent.platform.all
+
+all:
+  vars:
+    confluent_package_version: 8.3.2 # avoids the known USM-metrics-emission bug in 7.9.6-7.9.8/8.1.2-8.1.4/8.2.0-8.2.2/8.3.0
+
+    ansible_connection: ssh
+    ansible_user: "{{ lookup('env', 'CP_ADMIN_USER') | default('cpadmin', true) }}"
+    ansible_ssh_private_key_file: "{{ lookup('env', 'CP_SSH_KEY') }}"
+    ansible_become: true
+    ansible_become_method: sudo
+    ansible_host_key_checking: false
+    ansible_python_interpreter: /usr/bin/python3.11 # RHEL 9's default python3 is 3.9; these playbooks require >=3.10
+
+    ssl_enabled: false
+    rbac_enabled: false
+    jolokia_enabled: false
+    jmxexporter_enabled: false
+
+    kafka_broker_custom_properties:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      confluent.license.topic.replication.factor: 1
+      confluent.metadata.topic.replication.factor: 1
+      confluent.metrics.reporter.topic.replicas: 1
+      confluent.telemetry.enabled: false
+      confluent.balancer.enable: false
+
+    # --- USM: the Agent's own Confluent Cloud connection ------------------------
+    ccloud_endpoint: "https://api.confluent.cloud:443"
+    ccloud_environment_id: "{{ lookup('env', 'CCLOUD_ENVIRONMENT_ID') }}"
+    ccloud_credential:
+      username: "{{ lookup('env', 'USM_AGENT_CLOUD_API_KEY') }}"
+      password: "{{ lookup('env', 'USM_AGENT_CLOUD_API_SECRET') }}"
+
+    usm_agent_basic_auth_enabled: false
+    usm_agent_ssl_enabled: false
+    usm_agent_ssl_mutual_auth_enabled: false
+
+    # --- USM: Schema Registry FORWARD-mode extension -----------------------------
+    # This is what makes a schema written to the LOCAL Schema Registry get
+    # transparently redirected to Confluent Cloud's Schema Registry - not
+    # discovery/polling, a synchronous proxy (see roles/variables/vars/main.yml
+    # in the confluent.platform collection: usm.schema.registry.remote.*).
+    unified_stream_manager:
+      schema_registry_endpoint: "{{ lookup('env', 'CCLOUD_SR_ENDPOINT') }}"
+      basic_username: "{{ lookup('env', 'USM_AGENT_SR_API_KEY') }}"
+      basic_password: "{{ lookup('env', 'USM_AGENT_SR_API_SECRET') }}"
+
+    schema_registry_basic_users_final:
+      admin:
+        principal: admin
+        password: admin-secret
+
+kafka_controller:
+  hosts:
+    cp-node:
+      ansible_host: "{{ lookup('env', 'CP_NODE_IP') }}"
+
+kafka_broker:
+  hosts:
+    cp-node:
+      ansible_host: "{{ lookup('env', 'CP_NODE_IP') }}"
+      broker_id: 1
+
+schema_registry:
+  hosts:
+    cp-node:
+      ansible_host: "{{ lookup('env', 'CP_NODE_IP') }}"
+
+kafka_connect:
+  hosts:
+    cp-node:
+      ansible_host: "{{ lookup('env', 'CP_NODE_IP') }}"
+
+usm_agent:
+  hosts:
+    cp-node:
+      ansible_host: "{{ lookup('env', 'CP_NODE_IP') }}"
