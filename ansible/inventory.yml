@@ -33,7 +33,13 @@ all:
       confluent.balancer.enable: false
 
     # --- USM: the Agent's own Confluent Cloud connection ------------------------
-    ccloud_endpoint: "https://api.confluent.cloud:443"
+    # Must be the access point's FrontDoor URL (private-routed), not the
+    # generic public api.confluent.cloud - that resolves over the public
+    # internet and Confluent Cloud 404s cluster-specific calls (metrics,
+    # /validz, CLI describe) made over that path for a PrivateLink-registered
+    # cluster. Derived from the access point's dns_domain by re-adding the
+    # "api-" prefix and ".glb" before ".confluent.cloud".
+    ccloud_endpoint: "https://api-{{ lookup('env', 'USM_ACCESS_POINT_ID') }}.{{ lookup('env', 'CONFLUENT_REGION') }}.azure.accesspoint.glb.confluent.cloud:443"
     ccloud_environment_id: "{{ lookup('env', 'CCLOUD_ENVIRONMENT_ID') }}"
     ccloud_credential:
       username: "{{ lookup('env', 'USM_AGENT_CLOUD_API_KEY') }}"
